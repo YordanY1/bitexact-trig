@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Yordan Yordanov. MIT License.
  *
  * The polynomial kernels, their coefficients and the three-part π/2 are from
- * fdlibm:
+ * fdlibm, in the form FreeBSD gave them:
  *
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -16,11 +16,12 @@
  */
 
 /*
- * Everything below is made of + − × /, comparisons, Math.abs, Math.round and
- * BigInt arithmetic. ECMAScript defines the result of each of them to the last
- * bit, so there is nothing left for an engine to approximate. The order of the
- * operations is part of the result: rewriting an expression into an
- * algebraically equal one changes bits.
+ * Everything below is made of + − × /, comparisons, &, Math.abs, Math.round,
+ * BigInt arithmetic, conversions between Number and BigInt, and one look at the
+ * bits of a double through a typed array. ECMAScript defines the result of each
+ * of them to the last bit, so there is nothing left for an engine to
+ * approximate. The order of the operations is part of the result: rewriting an
+ * expression into an algebraically equal one changes bits.
  */
 
 // π/2 in three parts. The first two carry 33 bits each, so n·PIO2_1 and
@@ -29,7 +30,8 @@ const PIO2_1 = 1.57079632673412561417;
 const PIO2_2 = 6.07710050630396597660e-11;
 const PIO2_3 = 2.02226624879595063154e-21;
 const TWO_OVER_PI = 6.36619772367581382433e-1;
-const MAX_FAST_QUADRANT = 1048576;
+const MAX_EXACT_TURNS = 1048576;
+const TWO_POW_MINUS_63 = 1.0842021724855044e-19;
 
 // sin(x) ≈ x + S1·x³ + S2·x⁵ + … on [−π/4, π/4]
 const S1 = -1.66666666666666324348e-1;
@@ -79,32 +81,37 @@ const TINY = 7.450580596923828e-9;
 /** Above 2^66, atan x rounds to π/2. */
 const HUGE = 73786976294838206464;
 
-// The result of the last reduction: x = n·π/2 + (hi + lo), quadrant = n mod 4.
-// Module variables instead of a returned object, so that a call allocates nothing.
-let quadrant = 0;
-let hi = 0;
-let lo = 0;
-
-/** Finds the nearest multiple of π/2 and the remainder, |hi| ≲ π/4. */
-function reduce(x) {
-    const n = Math.round(x * TWO_OVER_PI);
-    if (n > MAX_FAST_QUADRANT || n < -MAX_FAST_QUADRANT) {
-        reduceExactly(x);
-        return;
-    }
+/**
+ * sin(x + quarterTurns · π/2).
+ *
+ * x = n·π/2 + (hi + lo) with |hi| ≲ π/4, and n mod 4 says which kernel and
+ * which sign.
+ */
+function sinTurned(x, quarterTurns) {
+    // Math.round takes ties upwards. Mirrored for negative x, so that sin(−x)
+    // is −sin(x) at odd multiples of π/4 too.
+    const n = x < 0 ? -Math.round(-x * TWO_OVER_PI) : Math.round(x * TWO_OVER_PI);
     const first = x - n * PIO2_1;
     let tail = n * PIO2_2;
     const second = first - tail;
     tail = n * PIO2_3 - (first - second - tail);
-    hi = second - tail;
-    lo = second - hi - tail;
-    quadrant = n & 3;
+    let hi = second - tail;
+    let lo = second - hi - tail;
+    let quadrant = n + quarterTurns;
 
-    // So close to a multiple of π/2 that the subtractions cancelled more bits
-    // than the three parts can replace (n · 2^-63). A handful of doubles.
-    if (Math.abs(hi) < Math.abs(n) * 1.0842021724855044e-19) {
+    // Too many turns for exact products, or so close to a multiple of π/2 that
+    // the subtractions cancelled more bits than the three parts can replace.
+    // The latter happens to 1846 doubles, the first one is 45.553093477052.
+    const turns = Math.abs(n);
+    if (turns > MAX_EXACT_TURNS || Math.abs(hi) < turns * TWO_POW_MINUS_63) {
         reduceExactly(x);
+        quadrant = exact[0] + quarterTurns;
+        hi = exact[1];
+        lo = exact[2];
     }
+    const value = (quadrant & 1) === 0 ? kernelSin(hi, lo) : kernelCos(hi, lo);
+
+    return (quadrant & 2) === 0 ? value : -value;
 }
 
 // 2/π to 1216 fractional bits and π/2 to 190: enough for the largest double,
@@ -122,10 +129,14 @@ const TWO_POW_MINUS_380 = 4.060706939705039e-115;
 const float = new Float64Array(1);
 const word = new BigUint64Array(float.buffer);
 
-/** The same reduction in integers, for any finite x with |x| ≥ 1. About 1 µs. */
+/** What reduceExactly found: n mod 4, hi and lo. */
+const exact = new Float64Array(3);
+
+/** The same reduction in integers, for any finite x with |x| ≥ 1. */
 function reduceExactly(x) {
     if (x - x !== 0) {
-        hi = NaN; // ±∞
+        exact[0] = 0;
+        exact[1] = NaN; // ±∞ has no sine
         return;
     }
     float[0] = x;
@@ -140,9 +151,9 @@ function reduceExactly(x) {
 
     const angle = rest * WIDE_HALF_PI; // in units of 2^-380
     const head = Number(angle);
-    hi = head * TWO_POW_MINUS_380;
-    lo = Number(angle - BigInt(head)) * TWO_POW_MINUS_380;
-    quadrant = Number(n & 3n);
+    exact[0] = Number(n & 3n);
+    exact[1] = head * TWO_POW_MINUS_380;
+    exact[2] = Number(angle - BigInt(head)) * TWO_POW_MINUS_380;
 }
 
 /** sin(x + tail) for |x| ≲ π/4. */
@@ -167,46 +178,15 @@ function kernelCos(x, tail) {
 }
 
 export function sin(x) {
-    if (x > -TINY && x < TINY) {
-        return x; // also keeps −0
-    }
-    reduce(x);
-    switch (quadrant) {
-        case 0:
-            return kernelSin(hi, lo);
-        case 1:
-            return kernelCos(hi, lo);
-        case 2:
-            return -kernelSin(hi, lo);
-        default:
-            return -kernelCos(hi, lo);
-    }
+    return x > -TINY && x < TINY ? x : sinTurned(x, 0); // x itself also keeps −0
 }
 
 export function cos(x) {
-    reduce(x);
-    switch (quadrant) {
-        case 0:
-            return kernelCos(hi, lo);
-        case 1:
-            return -kernelSin(hi, lo);
-        case 2:
-            return -kernelCos(hi, lo);
-        default:
-            return kernelSin(hi, lo);
-    }
+    return sinTurned(x, 1);
 }
 
 export function tan(x) {
-    if (x > -TINY && x < TINY) {
-        return x;
-    }
-    reduce(x);
-    const s = kernelSin(hi, lo);
-    const c = kernelCos(hi, lo);
-
-    // A quarter turn further, tan becomes −cot.
-    return (quadrant & 1) === 0 ? s / c : -c / s;
+    return x > -TINY && x < TINY ? x : sinTurned(x, 0) / sinTurned(x, 1);
 }
 
 export function atan(x) {

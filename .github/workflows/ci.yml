@@ -17,8 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
         node: [22, 24, 26]
+        include:
+          - os: macos-latest
+            node: 24
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -53,5 +56,5 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm run accuracy -- 2000000
+      - run: npm run accuracy -- 10000000
       - run: npm run speed

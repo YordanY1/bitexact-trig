@@ -19,14 +19,19 @@ function neighbour(x, steps) {
     return bytes.getFloat64(0);
 }
 
-/** The doubles that lie closest to a multiple of π/2, where the remainder is hardest to get right. */
+/**
+ * The doubles that lie closest to a multiple of π/2, where the remainder is
+ * hardest to get right. Math picks them, not the library: a wrong result must
+ * not hide its own input.
+ */
 function* nearMultiplesOfHalfPi() {
     yield 6381956970095103 * 2 ** 797; // the closest one of all doubles
-    for (let n = 1; n <= 1200000; n++) {
+    for (let n = 1; n <= 4300000; n++) {
         for (const steps of [-1, 0, 1]) {
             const x = neighbour(n * (Math.PI / 2), steps);
-            if (Math.abs(n % 2 === 0 ? trig.sin(x) : trig.cos(x)) < 2 ** -44) {
+            if (Math.abs(n % 2 === 0 ? Math.sin(x) : Math.cos(x)) < 2 ** -40) {
                 yield x;
+                yield -x;
             }
         }
     }

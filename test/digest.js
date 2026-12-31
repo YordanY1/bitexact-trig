@@ -7,8 +7,8 @@
 /** Angles up to ±60 rad, directions within ±100: what a simulation feeds in. */
 export const EVERYDAY = 'a3694b38';
 
-/** Random bit patterns: every finite double is equally likely. */
-export const FULL_RANGE = '19a075f3';
+/** Random signs, exponents and fractions: from the smallest doubles to the largest. */
+export const FULL_RANGE = 'c47bc06b';
 
 const bytes = new DataView(new ArrayBuffer(8));
 
@@ -72,6 +72,12 @@ export function fullRangeDigest(math) {
         hash.add(math.tan(x));
         hash.add(math.atan(x));
         hash.add(math.atan2(randomDouble(), x));
+    }
+    // Both sides of the points where atan changes its formula.
+    for (const edge of [0.4375, 0.6875, 1.1875, 2.4375]) {
+        for (let i = 0; i < 500; i++) {
+            hash.add(math.atan(edge + (random() - 0.5) * 0.01));
+        }
     }
     return hash.toHex();
 }
