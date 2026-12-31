@@ -61,10 +61,22 @@ It fixes trigonometry, not a whole simulation. `Math.hypot`, `pow`, `exp` and `l
 
 The one thing left open is NaN. JavaScript lets an engine choose the bits inside it, so `sin(Infinity)` is NaN everywhere, but not necessarily the same NaN.
 
+## Accuracy and speed
+
+| | Largest error, ulp | `Math` | Time per call, ns | `Math` |
+|---|---|---|---|---|
+| `sin` | 0.783 | 0.842 | 6.7 | 6.0 |
+| `cos` | 0.768 | 0.837 | 11.4 | 12.8 |
+| `tan` | 2.205 | 0.857 | 20.1 | 16.6 |
+| `atan` | 0.836 | 0.836 | 12.5 | 12.0 |
+| `atan2` | 1.493 | 1.493 | 11.7 | 6.5 |
+
+One ulp is the distance between two neighbouring doubles, and a perfectly rounded result is at most 0.5 away. The errors are the largest among 10 million random inputs per function and the doubles closest to a multiple of π/2, measured against exact values computed in 320-bit integers. The times are for angles within ±60 rad. Both come from Node 24 on a Linux x64 machine of GitHub; `npm run accuracy` and `npm run speed` repeat them. `tan` is `sin` divided by `cos`, which costs it some accuracy.
+
 ## Alternatives
 
 [stdlib](https://github.com/stdlib-js/stdlib) has JavaScript ports of the same kernels, one package per function, and covers far more of mathematics. If a tolerance is all you need, compare with one and keep `Math`.
 
 ## License
 
-MIT for this code. The kernels from fdlibm carry Sun's own notice, which allows free use as long as it is kept. It is in [LICENSE](LICENSE) and at the top of `index.js`.
+MIT for this code. The kernels from fdlibm carry Sun's own notice, which allows free use as long as it is kept. It is in [NOTICE](NOTICE) and at the top of `index.js`.

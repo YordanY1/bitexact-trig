@@ -9,7 +9,7 @@
     "type": "module",
     "exports": { "types": "./index.d.ts", "default": "./index.js" },
     "types": "./index.d.ts",
-    "files": ["index.js", "index.d.ts"],
+    "files": ["index.js", "index.d.ts", "NOTICE"],
     "sideEffects": false,
     "scripts": {
         "test": "node --test \"test/*.test.js\"",
