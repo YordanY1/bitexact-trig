@@ -1,0 +1,20 @@
+{
+    "name": "bitexact-trig",
+    "version": "1.0.0",
+    "description": "sin, cos, tan, atan and atan2 that return the same bits in every JavaScript engine",
+    "keywords": ["deterministic", "trigonometry", "floating-point", "ieee-754", "fdlibm", "simulation", "lockstep", "replay"],
+    "license": "MIT AND SunPro",
+    "author": "Yordan Yordanov (https://github.com/YordanY1)",
+    "repository": { "type": "git", "url": "git+https://github.com/YordanY1/bitexact-trig.git" },
+    "type": "module",
+    "exports": { "types": "./index.d.ts", "default": "./index.js" },
+    "types": "./index.d.ts",
+    "files": ["index.js", "index.d.ts"],
+    "sideEffects": false,
+    "scripts": {
+        "test": "node --test \"test/*.test.js\"",
+        "engines": "node test/engines.js",
+        "accuracy": "node test/accuracy.js",
+        "speed": "node test/speed.js"
+    }
+}
